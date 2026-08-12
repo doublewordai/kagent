@@ -402,6 +402,9 @@ class AgentConfig(BaseModel):
     # Selects a local (in-actor) session store when set — substrate sandbox agents with
     # durable-dir session storage. Set by the controller in the rendered config.
     session_db_url: str | None = None
+    # Selects the DurableDir-backed A2A task store for API-v2 runtimes. Legacy
+    # SandboxAgents omit this and continue using the controller task service.
+    task_db_url: str | None = None
 
     def to_agent(
         self, name: str, sts_integration: Optional[ADKTokenPropagationPlugin] = None, propagate_token: bool = False

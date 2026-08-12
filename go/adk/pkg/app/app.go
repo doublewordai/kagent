@@ -43,6 +43,10 @@ type AppConfig struct {
 	// Defaults to the KAGENT_GRPC_URL env var. When empty, the app uses no remote persistence.
 	KAgentGRPCURL string
 
+	// TaskDBURL selects the actor-local DurableDir-backed A2A task store. When
+	// empty, legacy runtimes continue using the controller task service.
+	TaskDBURL string
+
 	// AppName identifies this application for session and tracing purposes.
 	// Defaults to KAGENT_NAMESPACE__NS__KAGENT_NAME from env, then AgentCard.Name,
 	// then "go-adk-agent".
@@ -76,6 +80,7 @@ type KAgentApp struct {
 	controllerClient     *controllerclient.Client
 	ownsControllerClient bool
 	sessionService       *session.KAgentSessionService
+	localTaskStore       *taskstore.LocalTaskStore
 	logger               logr.Logger
 }
 
@@ -124,11 +129,24 @@ func New(cfg AppConfig, executor a2asrv.AgentExecutor) (*KAgentApp, error) {
 		app.sessionService = sessionSvc
 		log.Info("Using KAgent gRPC session service", "target", cfg.KAgentGRPCURL)
 
-		taskStore := taskstore.NewKAgentTaskStore(controllerClient)
-		handlerOpts = append(handlerOpts, a2asrv.WithTaskStore(taskStore))
+	} else {
+		log.Info("No KAgent gRPC target configured, using in-memory session")
+	}
+
+	if cfg.TaskDBURL != "" {
+		localTaskStore, err := taskstore.NewLocalTaskStore(cfg.TaskDBURL)
+		if err != nil {
+			app.stop()
+			return nil, fmt.Errorf("create local task store: %w", err)
+		}
+		app.localTaskStore = localTaskStore
+		handlerOpts = append(handlerOpts, a2asrv.WithTaskStore(localTaskStore))
+		log.Info("Using local DurableDir task store", "url", cfg.TaskDBURL)
+	} else if controllerClient != nil {
+		handlerOpts = append(handlerOpts, a2asrv.WithTaskStore(taskstore.NewKAgentTaskStore(controllerClient)))
 		log.Info("Using KAgent gRPC task store", "target", cfg.KAgentGRPCURL)
 	} else {
-		log.Info("No KAgent gRPC target configured, using in-memory session and no task persistence")
+		log.Info("No task store configured, using in-memory task storage")
 	}
 
 	// Activate the optional HITL extension and resolve the authenticated user.
@@ -180,6 +198,11 @@ func (a *KAgentApp) Logger() logr.Logger {
 
 // stop cleans up resources.
 func (a *KAgentApp) stop() {
+	if a.localTaskStore != nil {
+		if err := a.localTaskStore.Close(); err != nil {
+			a.logger.Error(err, "Failed to close local task store")
+		}
+	}
 	if a.ownsControllerClient && a.controllerClient != nil {
 		if err := a.controllerClient.Close(); err != nil {
 			a.logger.Error(err, "Failed to close controller gRPC client")

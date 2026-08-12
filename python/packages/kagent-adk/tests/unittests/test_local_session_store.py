@@ -45,6 +45,12 @@ def config_with_session_db_url(url: str | None) -> AgentConfig:
     )
 
 
+def config_with_task_db_url(url: str | None) -> AgentConfig:
+    config = config_with_session_db_url(None)
+    config.task_db_url = url
+    return config
+
+
 def test_config_session_db_url_selects_local_store(monkeypatch):
     constructed = {}
 
@@ -65,3 +71,35 @@ def test_no_url_selects_kagent_session_service(monkeypatch):
     monkeypatch.setattr(_a2a, "DatabaseSessionService", boom)
     make_kagent_app(config_with_session_db_url(None)).build()
     make_kagent_app(None).build()
+
+
+def test_config_task_db_url_selects_local_store(monkeypatch):
+    constructed = {}
+    engine = object()
+
+    monkeypatch.setattr(_a2a, "create_async_engine", lambda url: constructed.setdefault("url", url) and engine)
+
+    class FakeDatabaseTaskStore:
+        def __init__(self, received_engine):
+            constructed["engine"] = received_engine
+
+    monkeypatch.setattr(_a2a, "DatabaseTaskStore", FakeDatabaseTaskStore)
+    monkeypatch.setattr(_a2a, "KAgentTaskStore", lambda _: (_ for _ in ()).throw(AssertionError("legacy store used")))
+
+    make_kagent_app(config_with_task_db_url("sqlite+aiosqlite:////data/tasks.db")).build()
+
+    assert constructed == {"url": "sqlite+aiosqlite:////data/tasks.db", "engine": engine}
+
+
+async def test_task_db_engine_is_disposed():
+    class Engine:
+        disposed = False
+
+        async def dispose(self):
+            self.disposed = True
+
+    engine = Engine()
+    async with _a2a.KAgentApp._engine_lifespan(engine)(None):
+        pass
+
+    assert engine.disposed

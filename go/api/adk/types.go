@@ -590,6 +590,7 @@ type AgentConfig struct {
 	ContextConfig *AgentContextConfig   `json:"context_config,omitempty"`
 	ShareTools    *bool                 `json:"share_tools,omitempty"`
 	SessionDBURL  string                `json:"session_db_url,omitempty"`
+	TaskDBURL     string                `json:"task_db_url,omitempty"`
 }
 
 // GetStream returns the stream value or default if not set
@@ -614,6 +615,7 @@ func (a *AgentConfig) UnmarshalJSON(data []byte) error {
 		ContextConfig *AgentContextConfig   `json:"context_config,omitempty"`
 		ShareTools    *bool                 `json:"share_tools,omitempty"`
 		SessionDBURL  string                `json:"session_db_url,omitempty"`
+		TaskDBURL     string                `json:"task_db_url,omitempty"`
 	}
 	if err := json.Unmarshal(data, &tmp); err != nil {
 		return err
@@ -650,6 +652,7 @@ func (a *AgentConfig) UnmarshalJSON(data []byte) error {
 	a.ContextConfig = tmp.ContextConfig
 	a.ShareTools = tmp.ShareTools
 	a.SessionDBURL = tmp.SessionDBURL
+	a.TaskDBURL = tmp.TaskDBURL
 	return nil
 }
 

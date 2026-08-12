@@ -232,6 +232,7 @@ func main() {
 		Host:             *host,
 		Port:             port,
 		KAgentGRPCURL:    kagentGRPCURL,
+		TaskDBURL:        agentConfig.TaskDBURL,
 		AppName:          appName,
 		ShutdownTimeout:  5 * time.Second,
 		Logger:           logger,

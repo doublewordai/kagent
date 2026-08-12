@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"iter"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -61,6 +62,21 @@ func TestNew_WithKAgentGRPCURL(t *testing.T) {
 	}
 	if app.SessionService() == nil {
 		t.Error("expected non-nil session service when KAgentGRPCURL is set")
+	}
+	app.stop()
+}
+
+func TestNew_WithLocalTaskStore(t *testing.T) {
+	app, err := New(AppConfig{
+		AgentCard: a2atype.AgentCard{Name: "test-agent"},
+		Port:      "0",
+		TaskDBURL: "sqlite:///" + filepath.Join(t.TempDir(), "tasks.db"),
+	}, &fakeExecutor{})
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if app.localTaskStore == nil {
+		t.Fatal("expected local task store when TaskDBURL is set")
 	}
 	app.stop()
 }
