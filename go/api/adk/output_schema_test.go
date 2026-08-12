@@ -52,15 +52,15 @@ func TestParseOutputSchemaProjectsDraft7Structure(t *testing.T) {
 	if len(warning.AnyOf) != 2 || warning.AnyOf[0].Type != genai.TypeString || warning.AnyOf[1].Type != genai.TypeNULL {
 		t.Errorf("warning anyOf = %#v, want STRING and NULL", warning.AnyOf)
 	}
-	if warning.AnyOf[0].MaxLength == nil || *warning.AnyOf[0].MaxLength != 300 {
-		t.Errorf("warning string maxLength = %v, want 300", warning.AnyOf[0].MaxLength)
+	if warning.AnyOf[0].MaxLength != nil {
+		t.Errorf("warning string maxLength = %v, want provider-specific constraint omitted", warning.AnyOf[0].MaxLength)
 	}
 	metric := schema.Properties["metrics"].Items
 	if metric == nil || len(metric.AnyOf) != 2 {
 		t.Fatalf("metrics item = %#v, want resolved oneOf", metric)
 	}
-	if metric.AnyOf[0].Type != genai.TypeNumber || metric.AnyOf[0].Minimum == nil || *metric.AnyOf[0].Minimum != 0 {
-		t.Errorf("number metric = %#v, want non-negative NUMBER", metric.AnyOf[0])
+	if metric.AnyOf[0].Type != genai.TypeNumber || metric.AnyOf[0].Minimum != nil {
+		t.Errorf("number metric = %#v, want NUMBER with provider-specific minimum omitted", metric.AnyOf[0])
 	}
 }
 

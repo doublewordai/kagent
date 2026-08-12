@@ -67,8 +67,6 @@ func projectOutputSchema(document, node map[string]any, resolving map[string]boo
 	schema := &genai.Schema{
 		Title:       stringValue(node, "title"),
 		Description: stringValue(node, "description"),
-		Format:      stringValue(node, "format"),
-		Pattern:     stringValue(node, "pattern"),
 	}
 
 	if rawType, ok := node["type"].(string); ok {
@@ -92,28 +90,6 @@ func projectOutputSchema(document, node map[string]any, resolving map[string]boo
 			schema.Enum = append(schema.Enum, text)
 		}
 	}
-
-	var err error
-	if schema.MinLength, err = int64Pointer(node, "minLength"); err != nil {
-		return nil, err
-	}
-	if schema.MaxLength, err = int64Pointer(node, "maxLength"); err != nil {
-		return nil, err
-	}
-	if schema.MinItems, err = int64Pointer(node, "minItems"); err != nil {
-		return nil, err
-	}
-	if schema.MaxItems, err = int64Pointer(node, "maxItems"); err != nil {
-		return nil, err
-	}
-	if schema.MinProperties, err = int64Pointer(node, "minProperties"); err != nil {
-		return nil, err
-	}
-	if schema.MaxProperties, err = int64Pointer(node, "maxProperties"); err != nil {
-		return nil, err
-	}
-	schema.Minimum = float64Pointer(node, "minimum")
-	schema.Maximum = float64Pointer(node, "maximum")
 
 	if required, ok := node["required"].([]any); ok {
 		for _, value := range required {
@@ -145,10 +121,11 @@ func projectOutputSchema(document, node map[string]any, resolving map[string]boo
 		if !ok {
 			return nil, fmt.Errorf("output schema items must be an object")
 		}
-		schema.Items, err = projectOutputSchema(document, items, resolving)
+		projected, err := projectOutputSchema(document, items, resolving)
 		if err != nil {
 			return nil, fmt.Errorf("output schema items: %w", err)
 		}
+		schema.Items = projected
 	}
 
 	unionKey := "anyOf"
@@ -247,25 +224,4 @@ func cloneSchemaNode(node map[string]any) map[string]any {
 func stringValue(node map[string]any, key string) string {
 	value, _ := node[key].(string)
 	return value
-}
-
-func int64Pointer(node map[string]any, key string) (*int64, error) {
-	value, ok := node[key]
-	if !ok {
-		return nil, nil
-	}
-	number, ok := value.(float64)
-	if !ok || math.Trunc(number) != number {
-		return nil, fmt.Errorf("output schema %s must be an integer", key)
-	}
-	converted := int64(number)
-	return &converted, nil
-}
-
-func float64Pointer(node map[string]any, key string) *float64 {
-	value, ok := node[key].(float64)
-	if !ok {
-		return nil
-	}
-	return &value
 }
