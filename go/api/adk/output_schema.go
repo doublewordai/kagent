@@ -77,6 +77,8 @@ func projectOutputSchema(document, node map[string]any, resolving map[string]boo
 			return nil, err
 		}
 		schema.Type = typeValue
+	} else if constValue, ok := node["const"]; ok {
+		schema.Type = outputSchemaConstType(constValue)
 	}
 	if nullable, ok := node["nullable"].(bool); ok {
 		schema.Nullable = &nullable
@@ -213,6 +215,24 @@ func outputSchemaType(value string) (genai.Type, error) {
 		return genai.TypeNULL, nil
 	default:
 		return genai.TypeUnspecified, fmt.Errorf("unsupported output schema type %q", value)
+	}
+}
+
+func outputSchemaConstType(value any) genai.Type {
+	switch typed := value.(type) {
+	case string:
+		return genai.TypeString
+	case bool:
+		return genai.TypeBoolean
+	case float64:
+		if math.Trunc(typed) == typed {
+			return genai.TypeInteger
+		}
+		return genai.TypeNumber
+	case nil:
+		return genai.TypeNULL
+	default:
+		return genai.TypeUnspecified
 	}
 }
 

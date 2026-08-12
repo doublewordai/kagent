@@ -10,8 +10,9 @@ func TestParseOutputSchemaProjectsDraft7Structure(t *testing.T) {
 	schema, err := ParseOutputSchema([]byte(`{
 		"type": "object",
 		"title": "usage_report",
-		"required": ["confident", "warning", "metrics"],
+		"required": ["schema_version", "confident", "warning", "metrics"],
 		"properties": {
+			"schema_version": {"const": 1},
 			"confident": {"type": "boolean"},
 			"warning": {"type": ["string", "null"], "maxLength": 300},
 			"metrics": {
@@ -38,8 +39,11 @@ func TestParseOutputSchemaProjectsDraft7Structure(t *testing.T) {
 	if schema.Title != "usage_report" {
 		t.Errorf("title = %q, want usage_report", schema.Title)
 	}
-	if len(schema.Required) != 3 || schema.Required[1] != "warning" {
-		t.Errorf("required = %#v, want confident, warning, metrics", schema.Required)
+	if len(schema.Required) != 4 || schema.Required[2] != "warning" {
+		t.Errorf("required = %#v, want schema_version, confident, warning, metrics", schema.Required)
+	}
+	if got := schema.Properties["schema_version"].Type; got != genai.TypeInteger {
+		t.Errorf("schema_version type = %q, want %q inferred from const", got, genai.TypeInteger)
 	}
 	if got := schema.Properties["confident"].Type; got != genai.TypeBoolean {
 		t.Errorf("confident type = %q, want %q", got, genai.TypeBoolean)
