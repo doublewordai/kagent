@@ -148,6 +148,9 @@ func (m *OpenAIModel) GenerateContent(ctx context.Context, req *model.LLMRequest
 			}, params.Messages...)
 		}
 		applyOpenAIConfig(&params, m.Config)
+		if req.Config != nil && req.Config.ResponseSchema != nil {
+			applyOpenAIResponseSchema(&params, req.Config.ResponseSchema)
+		}
 
 		if req.Config != nil && len(req.Config.Tools) > 0 {
 			params.Tools = genaiToolsToOpenAITools(req.Config.Tools)
@@ -160,6 +163,73 @@ func (m *OpenAIModel) GenerateContent(ctx context.Context, req *model.LLMRequest
 			runStreaming(ctx, m, params, yield)
 		} else {
 			runNonStreaming(ctx, m, params, yield)
+		}
+	}
+}
+
+func applyOpenAIResponseSchema(params *openai.ChatCompletionNewParams, schema *genai.Schema) {
+	if params == nil || schema == nil {
+		return
+	}
+	jsonSchema := genaiSchemaToMap(schema)
+	closeObjectSchemas(jsonSchema)
+	params.ResponseFormat = openai.ChatCompletionNewParamsResponseFormatUnion{
+		OfJSONSchema: &shared.ResponseFormatJSONSchemaParam{
+			JSONSchema: shared.ResponseFormatJSONSchemaJSONSchemaParam{
+				Name:        responseSchemaName(schema.Title),
+				Description: openai.String(schema.Description),
+				Schema:      jsonSchema,
+				Strict:      openai.Bool(true),
+			},
+		},
+	}
+}
+
+func responseSchemaName(title string) string {
+	title = strings.TrimSpace(title)
+	if title == "" {
+		return "structured_output"
+	}
+	var name strings.Builder
+	for _, char := range title {
+		if (char >= 'a' && char <= 'z') || (char >= 'A' && char <= 'Z') ||
+			(char >= '0' && char <= '9') || char == '_' || char == '-' {
+			name.WriteRune(char)
+		} else {
+			name.WriteByte('_')
+		}
+		if name.Len() == 64 {
+			break
+		}
+	}
+	if name.Len() == 0 {
+		return "structured_output"
+	}
+	return name.String()
+}
+
+func closeObjectSchemas(schema map[string]any) {
+	if schema == nil {
+		return
+	}
+	if schema["type"] == "object" {
+		schema["additionalProperties"] = false
+	}
+	if properties, ok := schema["properties"].(map[string]any); ok {
+		for _, property := range properties {
+			if child, ok := property.(map[string]any); ok {
+				closeObjectSchemas(child)
+			}
+		}
+	}
+	if items, ok := schema["items"].(map[string]any); ok {
+		closeObjectSchemas(items)
+	}
+	if anyOf, ok := schema["anyOf"].([]any); ok {
+		for _, branch := range anyOf {
+			if child, ok := branch.(map[string]any); ok {
+				closeObjectSchemas(child)
+			}
 		}
 	}
 }

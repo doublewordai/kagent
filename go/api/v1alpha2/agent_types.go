@@ -21,6 +21,7 @@ import (
 	"fmt"
 
 	corev1 "k8s.io/api/core/v1"
+	apiextensionsv1 "k8s.io/apiextensions-apiserver/pkg/apis/apiextensions/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
@@ -198,6 +199,12 @@ type DeclarativeAgentSpec struct {
 	// If not specified, the default value is false.
 	// +optional
 	Stream bool `json:"stream,omitempty"`
+	// OutputSchema constrains the agent's final text response to the structural
+	// subset of the supplied JSON Schema supported by the configured model.
+	// This field currently requires the Go declarative runtime.
+	// +optional
+	// +kubebuilder:pruning:PreserveUnknownFields
+	OutputSchema *apiextensionsv1.JSON `json:"outputSchema,omitempty"`
 	// +kubebuilder:validation:MaxItems=20
 	// +optional
 	Tools []*Tool `json:"tools,omitempty"`

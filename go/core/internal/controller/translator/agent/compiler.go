@@ -230,6 +230,16 @@ func (a *adkApiTranslator) translateInlineAgent(ctx context.Context, agent v1alp
 		ExecuteCode: spec.Declarative.ExecuteCodeBlocks,
 		Stream:      new(spec.Declarative.Stream),
 	}
+	if spec.Declarative.OutputSchema != nil {
+		if v1alpha2.EffectiveDeclarativeRuntime(spec) != v1alpha2.DeclarativeRuntime_Go {
+			return nil, nil, nil, fmt.Errorf("output schema requires the go declarative runtime")
+		}
+		outputSchema, err := adk.ParseOutputSchema(spec.Declarative.OutputSchema.Raw)
+		if err != nil {
+			return nil, nil, nil, fmt.Errorf("invalid output schema: %w", err)
+		}
+		cfg.OutputSchema = outputSchema
+	}
 
 	if spec.Sandbox != nil && spec.Sandbox.Network != nil {
 		cfg.Network = &adk.NetworkConfig{

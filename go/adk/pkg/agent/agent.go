@@ -123,6 +123,7 @@ func CreateGoogleADKAgentWithSubagentSessionIDs(ctx context.Context, agentConfig
 		Description:          agentConfig.Description,
 		Instruction:          agentConfig.Instruction,
 		Model:                llmModel,
+		OutputSchema:         agentConfig.OutputSchema,
 		IncludeContents:      llmagent.IncludeContentsDefault,
 		Tools:                localTools,
 		Toolsets:             toolsets,

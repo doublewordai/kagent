@@ -13077,6 +13077,12 @@ spec:
                       If not specified, the default value is "default-model-config".
                       Must be in the same namespace as the Agent.
                     type: string
+                  outputSchema:
+                    description: |-
+                      OutputSchema constrains the agent's final text response to the structural
+                      subset of the supplied JSON Schema supported by the configured model.
+                      This field currently requires the Go declarative runtime.
+                    x-kubernetes-preserve-unknown-fields: true
                   promptTemplate:
                     description: |-
                       PromptTemplate enables Go text/template processing on the systemMessage field.

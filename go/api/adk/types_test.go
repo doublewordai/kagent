@@ -3,6 +3,8 @@ package adk
 import (
 	"encoding/json"
 	"testing"
+
+	"google.golang.org/genai"
 )
 
 func TestMarshalJSON_TypeDiscriminator(t *testing.T) {
@@ -581,6 +583,13 @@ func TestAgentConfig_Roundtrip(t *testing.T) {
 				EventRetentionSize: new(10),
 			},
 		},
+		OutputSchema: &genai.Schema{
+			Type:     genai.TypeObject,
+			Required: []string{"summary"},
+			Properties: map[string]*genai.Schema{
+				"summary": {Type: genai.TypeString},
+			},
+		},
 	}
 
 	data, err := json.Marshal(original)
@@ -605,6 +614,9 @@ func TestAgentConfig_Roundtrip(t *testing.T) {
 	}
 	if (parsed.ExecuteCode == nil) != (original.ExecuteCode == nil) || (parsed.ExecuteCode != nil && *parsed.ExecuteCode != *original.ExecuteCode) {
 		t.Errorf("ExecuteCode = %v, want %v", parsed.ExecuteCode, original.ExecuteCode)
+	}
+	if parsed.OutputSchema == nil || parsed.OutputSchema.Type != genai.TypeObject || parsed.OutputSchema.Properties["summary"].Type != genai.TypeString {
+		t.Errorf("OutputSchema = %#v, want object with string summary", parsed.OutputSchema)
 	}
 
 	// Verify HttpTools roundtrip

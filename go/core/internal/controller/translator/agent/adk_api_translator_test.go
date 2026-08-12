@@ -12,8 +12,10 @@ import (
 	"github.com/kagent-dev/kagent/go/api/v1alpha2"
 	translator "github.com/kagent-dev/kagent/go/core/internal/controller/translator/agent"
 	"github.com/kagent-dev/kagent/go/core/pkg/sandboxbackend/agentsxk8s"
+	"google.golang.org/genai"
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
+	apiextensionsv1 "k8s.io/apiextensions-apiserver/pkg/apis/apiextensions/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
 	schemev1 "k8s.io/client-go/kubernetes/scheme"
@@ -22,6 +24,61 @@ import (
 
 	agentsandboxv1 "sigs.k8s.io/agent-sandbox/api/v1alpha1"
 )
+
+func Test_AdkApiTranslator_OutputSchema(t *testing.T) {
+	scheme := schemev1.Scheme
+	require.NoError(t, v1alpha2.AddToScheme(scheme))
+
+	modelConfig := &v1alpha2.ModelConfig{
+		ObjectMeta: metav1.ObjectMeta{Name: "test-model", Namespace: "default"},
+		Spec: v1alpha2.ModelConfigSpec{
+			Model:    "gpt-4o",
+			Provider: v1alpha2.ModelProviderOpenAI,
+		},
+	}
+	translate := func(t *testing.T, raw string) (*adk.AgentConfig, error) {
+		t.Helper()
+		agent := &v1alpha2.Agent{
+			ObjectMeta: metav1.ObjectMeta{Name: "reporter", Namespace: "default"},
+			Spec: v1alpha2.AgentSpec{
+				Type: v1alpha2.AgentType_Declarative,
+				Declarative: &v1alpha2.DeclarativeAgentSpec{
+					Runtime:       v1alpha2.DeclarativeRuntime_Go,
+					SystemMessage: "Return a report",
+					ModelConfig:   "test-model",
+					OutputSchema:  &apiextensionsv1.JSON{Raw: []byte(raw)},
+				},
+			},
+		}
+		kubeClient := fake.NewClientBuilder().WithScheme(scheme).WithObjects(modelConfig.DeepCopy()).Build()
+		trans := translator.NewAdkApiTranslator(
+			kubeClient,
+			types.NamespacedName{Namespace: "default", Name: "test-model"},
+			nil,
+			"",
+			nil,
+		)
+		outputs, err := trans.CompileAgent(context.Background(), agent)
+		if err != nil {
+			return nil, err
+		}
+		return outputs.Config, nil
+	}
+
+	t.Run("projects schema into runtime config", func(t *testing.T) {
+		cfg, err := translate(t, `{"type":"object","required":["summary"],"properties":{"summary":{"type":"string"}}}`)
+		require.NoError(t, err)
+		require.NotNil(t, cfg.OutputSchema)
+		assert.Equal(t, genai.TypeObject, cfg.OutputSchema.Type)
+		assert.Equal(t, genai.TypeString, cfg.OutputSchema.Properties["summary"].Type)
+	})
+
+	t.Run("rejects invalid schema", func(t *testing.T) {
+		_, err := translate(t, `{"type":"array","items":{"type":"string"}}`)
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "output schema")
+	})
+}
 
 // Test_AdkApiTranslator_CrossNamespaceAgentTool tests that the translator can
 // handle cross-namespace agent references. Note that cross-namespace validation

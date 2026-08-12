@@ -4,6 +4,8 @@ import (
 	"context"
 	"embed"
 	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 
@@ -105,6 +107,61 @@ func TestAgent_OpenAI_WithParams(t *testing.T) {
 	cfg := loadConfig(t, "testdata/config_openai_params.json", baseURL)
 	text := runAgent(t, cfg, "What is 2+2?")
 	assert.Contains(t, text, "4")
+}
+
+func TestAgent_OpenAI_OutputSchemaReachesModelRequest(t *testing.T) {
+	requests := make(chan map[string]any, 1)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var body map[string]any
+		require.NoError(t, json.NewDecoder(r.Body).Decode(&body))
+		requests <- body
+		w.Header().Set("Content-Type", "application/json")
+		_, err := w.Write([]byte(`{
+			"id":"chatcmpl-test",
+			"object":"chat.completion",
+			"created":1,
+			"model":"test-model",
+			"choices":[{"index":0,"message":{"role":"assistant","content":"{\"summary\":\"ok\"}"},"finish_reason":"stop"}],
+			"usage":{"prompt_tokens":1,"completion_tokens":1,"total_tokens":2}
+		}`))
+		require.NoError(t, err)
+	}))
+	t.Cleanup(server.Close)
+	t.Setenv("OPENAI_API_KEY", "test-key")
+
+	cfg := &adk.AgentConfig{
+		Model: &adk.OpenAI{
+			BaseModel: adk.BaseModel{Type: adk.ModelTypeOpenAI, Model: "test-model"},
+			BaseUrl:   server.URL,
+		},
+		Instruction: "Return a report",
+		OutputSchema: &genai.Schema{
+			Type:        genai.TypeObject,
+			Title:       "usage_report",
+			Description: "A concise usage report",
+			Required:    []string{"summary"},
+			Properties: map[string]*genai.Schema{
+				"summary": {Type: genai.TypeString},
+			},
+		},
+	}
+
+	text := runAgent(t, cfg, "Compile the report")
+	assert.JSONEq(t, `{"summary":"ok"}`, text)
+
+	body := <-requests
+	tools, ok := body["tools"].([]any)
+	require.True(t, ok)
+	assert.NotEmpty(t, tools, "structured output must not suppress ordinary agent tools")
+	responseFormat, ok := body["response_format"].(map[string]any)
+	require.True(t, ok, "request body must include response_format: %#v", body)
+	assert.Equal(t, "json_schema", responseFormat["type"])
+	jsonSchema := responseFormat["json_schema"].(map[string]any)
+	assert.Equal(t, "usage_report", jsonSchema["name"])
+	assert.Equal(t, true, jsonSchema["strict"])
+	schema := jsonSchema["schema"].(map[string]any)
+	assert.Equal(t, "object", schema["type"])
+	assert.Equal(t, false, schema["additionalProperties"])
 }
 
 func TestAgent_Ollama(t *testing.T) {
